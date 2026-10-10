@@ -44,6 +44,7 @@ function attachIgnorableAudioErrorHandler(stream, context) {
   });
 }
 
+// Unused function, but kept for potential future use
 function setupVoiceEcho(connection) {
   // 1. Create the AudioPlayer and subscribe the VoiceConnection
   const player = createAudioPlayer();
@@ -51,7 +52,12 @@ function setupVoiceEcho(connection) {
 
   const receiver = connection.receiver;
 
-  receiver.speaking.on("start", (userId) => {
+  receiver.speaking.on("start", async (userId) => {
+    if (await isBotVoiceUser(connection, userId)) {
+      console.log(`[voice] Ignoring bot echo capture for user ${userId} in guild ${getGuildIdFromConnection(connection)}`);
+      return;
+    }
+
     // 2. Subscribe to the user's incoming Opus audio stream
     const opusStream = receiver.subscribe(userId, {
       end: {
@@ -95,11 +101,17 @@ function setupVoiceEcho(connection) {
   });
 }
 
+// Unused function, but kept for potential future use
 function listenToUsers(connection) {
   const receiver = connection.receiver;
 
   // Fired whenever a user starts speaking
-  receiver.speaking.on("start", (userId) => {
+  receiver.speaking.on("start", async (userId) => {
+    if (await isBotVoiceUser(connection, userId)) {
+      console.log(`[voice] Ignoring bot speaking user ${userId} in guild ${getGuildIdFromConnection(connection)}`);
+      return;
+    }
+
     console.log(`User ${userId} started speaking`);
 
     // Subscribe to this specific user's stream
@@ -121,6 +133,7 @@ function listenToUsers(connection) {
   });
 }
 
+// Unused function, but kept for potential future use
 async function connectToChannel(channel) {
   const connection = joinVoiceChannel({
     channelId: channel.id,
@@ -173,6 +186,34 @@ function getGuildIdFromConnection(connection) {
   }
 
   return 'default';
+}
+
+async function isBotVoiceUser(connection, userId) {
+  if (!connection || !userId) {
+    return false;
+  }
+
+  const guild = connection.voiceChannel?.guild || connection.guild;
+  if (!guild) {
+    return false;
+  }
+
+  try {
+    let member = guild.members?.cache?.get(userId);
+    if (!member && guild.members && typeof guild.members.fetch === 'function') {
+      member = await guild.members.fetch(userId).catch(() => null);
+    }
+
+    if (member?.user?.bot) {
+      return true;
+    }
+
+    const clientUser = guild.client?.users?.cache?.get(userId);
+    return Boolean(clientUser?.bot);
+  } catch (error) {
+    console.warn(`[voice] Failed to resolve bot status for user ${userId}:`, error.message);
+    return false;
+  }
 }
 
 function ensureAudioPlayer(connection) {
@@ -239,7 +280,12 @@ function startVoiceActivityMonitor(connection) {
   const guildId = getGuildIdFromConnection(connection);
   const threshold = Number(process.env.VOICE_TRIGGER_THRESHOLD || 3);
 
-  receiver.speaking.on('start', (userId) => {
+  receiver.speaking.on('start', async (userId) => {
+    if (await isBotVoiceUser(connection, userId)) {
+      console.log(`[voice] Ignoring bot speech capture for user ${userId} in guild ${guildId}`);
+      return;
+    }
+
     const sessionKey = `${guildId}:${userId}`;
     if (activeSpeechSessions.has(sessionKey)) {
       return;
@@ -341,5 +387,6 @@ module.exports = {
   playAudioBuffer,
   triggerVoiceResponse,
   startVoiceActivityMonitor,
+  isBotVoiceUser,
   isIgnorableVoiceDataError,
 };
