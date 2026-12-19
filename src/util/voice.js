@@ -294,7 +294,7 @@ function startVoiceActivityMonitor(connection) {
     const speechStream = receiver.subscribe(userId, {
       end: {
         behavior: EndBehaviorType.AfterSilence,
-        duration: 3000,
+        duration: process.env.VOICE_DELAY_MS || 3000,
       },
     });
 
