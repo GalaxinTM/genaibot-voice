@@ -1,0 +1,10 @@
+node_modules
+.env
+messages
+talkmodachi
+generator-service
+whisper.cpp
+bullshit
+test
+.git
+.vscode

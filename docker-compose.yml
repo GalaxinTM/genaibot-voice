@@ -1,0 +1,34 @@
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      GENERATOR_SERVICE_URL: http://generator:3000
+      TTS_SERVICE_URL: http://talkmodachi:5000
+      WHISPER_ENDPOINT: http://host.docker.internal:4000/inference
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./messages:/app/messages
+    depends_on:
+      - generator
+      - talkmodachi
+
+  generator:
+    build: ./generator-service
+    restart: unless-stopped
+    environment:
+      KEEPER_PATH: /data/messages
+    volumes:
+      - ./messages:/data/messages:ro
+
+  talkmodachi:
+    build: ./talkmodachi/api
+    restart: unless-stopped
+    # Upstream runs 32 workers with a 30s timeout. Every request boots Citra on a
+    # fixed port, so use one worker and allow enough time for a cold start.
+    entrypoint: ["gunicorn", "-b", "0.0.0.0:5000", "-w", "1", "--timeout", "120",
+                 "main:app", "--access-logfile", "-", "--error-logfile", "-"]
+    volumes:
+      - ./talkmodachi/US_patched.cxi:/opt/US.cxi:ro
